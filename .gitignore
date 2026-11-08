@@ -8,3 +8,4 @@ chembl1_output.csv
 chembl2_output_standard.csv
 chembl3_output_clean.csv
 export_artifacts_cell.py
+global_scaler.pt

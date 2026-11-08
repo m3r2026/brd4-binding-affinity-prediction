@@ -1,7 +1,7 @@
 """
 BRD4 CPIパイプライン共通モジュール
 
-chembl1.ipynb（学習）とapp.py（推論）の両方から読み込む。
+brd4-binding.ipynb（学習）とapp.py（推論）の両方から読み込む。
 特徴量抽出のロジックが学習時と推論時でズレると予測がおかしくなるため、
 必ずこのファイル経由で smiles_to_graph / smiles_to_fingerprint / CPIRegressor を使うこと。
 """
@@ -11,6 +11,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch_geometric.data import Data
 from torch_geometric.nn import GINEConv, global_mean_pool
+from torch_geometric.loader import DataLoader
 from rdkit import Chem
 from rdkit.Chem import Descriptors, AllChem
 import numpy as np
@@ -97,6 +98,31 @@ def get_descriptor_dict(smiles: str) -> dict:
         "芳香環の数": Descriptors.NumAromaticRings(mol),
     }
 
+# ===== 推論（app.pyから移動。学習ノートとアプリで同じ処理を使うため） =====
+
+def predict_gnn(smiles, gnn_model, global_mean, global_std, protein_vector):
+    graph = smiles_to_graph(smiles)
+    if graph is None:
+        return None
+    graph.global_feat = (graph.global_feat - global_mean) / global_std
+    graph.protein_feat = protein_vector.unsqueeze(0)
+
+    loader = DataLoader([graph], batch_size=1)
+    batch = next(iter(loader))
+
+    with torch.no_grad():
+        pred = gnn_model(
+            batch.x, batch.edge_index, batch.edge_type,
+            batch.batch, batch.protein_feat, batch.global_feat,
+        )
+    return pred.item()
+
+
+def predict_rf(smiles, rf_model):
+    fp = smiles_to_fingerprint(smiles)
+    if fp is None:
+        return None
+    return rf_model.predict(fp.reshape(1, -1))[0]
 
 # ===== モデル定義（学習時と完全に同一構造） =====
 

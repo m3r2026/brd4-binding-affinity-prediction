@@ -16,13 +16,14 @@ from rdkit import DataStructs
 from rdkit.Chem import Draw
 from rdkit.Chem import rdFingerprintGenerator
 import pandas as pd
-from torch_geometric.loader import DataLoader
 
 from model_utils import (
     smiles_to_graph,
     smiles_to_fingerprint,
     get_descriptor_dict,
     CPIRegressor,
+    predict_gnn,
+    predict_rf,
 )
 
 ARTIFACT_DIR = "app_artifacts"
@@ -65,30 +66,6 @@ def max_train_similarity(mol, train_fps):
     """入力化合物と、訓練データの中で最も似ている化合物とのTanimoto類似度"""
     fp = AD_FPGEN.GetFingerprint(mol)
     return max(DataStructs.BulkTanimotoSimilarity(fp, train_fps))
-
-def predict_gnn(smiles, gnn_model, global_mean, global_std, protein_vector):
-    graph = smiles_to_graph(smiles)
-    if graph is None:
-        return None
-    graph.global_feat = (graph.global_feat - global_mean) / global_std
-    graph.protein_feat = protein_vector.unsqueeze(0)
-
-    loader = DataLoader([graph], batch_size=1)
-    batch = next(iter(loader))
-
-    with torch.no_grad():
-        pred = gnn_model(
-            batch.x, batch.edge_index, batch.edge_type,
-            batch.batch, batch.protein_feat, batch.global_feat,
-        )
-    return pred.item()
-
-
-def predict_rf(smiles, rf_model):
-    fp = smiles_to_fingerprint(smiles)
-    if fp is None:
-        return None
-    return rf_model.predict(fp.reshape(1, -1))[0]
 
 
 # ===== ページ設定 =====
